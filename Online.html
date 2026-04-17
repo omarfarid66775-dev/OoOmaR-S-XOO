@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Savage Overdrive - Ultimate Online</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+
+    <style>
+        :root {
+            --menu-red: #ff0055;
+            --neon-purple: #bc13fe;
+            --neon-pink: #ff0055;
+            --neon-cyan: #00f3ff;
+            --game-line: #50a;
+            --game-white: #ffff;
+            --mystery-gold: #ffcc00;
+            --bg-dark: #05060a;
+            --glass: rgba(255, 255, 255, 0.05);
+        }
+
+        body {
+            background-color: var(--bg-dark);
+            background-image: radial-gradient(var(--neon-purple) 0.5px, transparent 0.5px);
+            background-size: 30px 30px;
+            color: white; font-family: 'Segoe UI', sans-serif;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            min-height: 100vh; margin: 0; overflow: hidden;
+        }
+
+        @keyframes ultraShake {
+            0% { transform: translate(0,0); }
+            10% { transform: translate(-5px, -5px); }
+            30% { transform: translate(5px, 5px); }
+            50% { transform: translate(-5px, 5px); }
+            70% { transform: translate(5px, -5px); }
+            100% { transform: translate(0,0); }
+        }
+        .shake-effect { animation: ultraShake 0.2s both; }
+
+        /* الشاشات */
+        #mode-selection, #room-screen, #wait-screen, #game-screen { display: none; }
+        #mode-selection { display: block; }
+
+        /* منيو الاختيار (الحمراء) */
+        .menu-red-box {
+            border: 2px solid var(--menu-red); padding: 40px 20px; border-radius: 40px;
+            width: 300px; text-align: center; background: rgba(5, 6, 10, 0.95);
+            box-shadow: inset 0 0 20px rgba(255,0,85,0.2), 0 0 30px rgba(255,0,85,0.3);
+        }
+        .btn-mode {
+            width: 100%; padding: 16px; margin: 10px 0; background: rgba(255,255,255,0.03);
+            border: 1px solid rgba(255,255,255,0.1); color: white; border-radius: 50px; cursor: pointer; font-weight: bold;
+        }
+
+        /* شاشات النيون (الكرييت والانتظار) */
+        .neon-container {
+            background: var(--glass); padding: 30px; border-radius: 20px;
+            backdrop-filter: blur(20px); border: 2px solid var(--neon-purple);
+            text-align: center; box-shadow: 0 0 40px rgba(188, 19, 254, 0.2); width: 320px;
+        }
+        .btn-neon {
+            width: 100%; padding: 15px; margin: 10px 0; background: transparent; 
+            border: 2px solid var(--neon-purple); color: white; border-radius: 12px; font-weight: 900; cursor: pointer;
+        }
+        input { background: rgba(255,255,255,0.1); border: 1px solid var(--neon-cyan); padding: 12px; border-radius: 10px; color: white; text-align: center; width: 85%; }
+
+        /* اللعبة */
+        .live-commentary { height: 50px; font-size: 1.5rem; font-weight: 900; margin-bottom: 15px; text-transform: uppercase; }
+        .stage { position: relative; width: 340px; height: 340px; display: flex; align-items: center; justify-content: center; }
+        .line { position: absolute; background: var(--game-line); box-shadow: 0 0 15px var(--game-line); z-index: 1; }
+        .v-line { width: 4px; height: 100%; } .h-line { height: 4px; width: 100%; }
+        .v1 { left: 33.3%; } .v2 { left: 66.6%; } .h1 { top: 33.3%; } .h2 { top: 66.6%; }
+        .game-grid { position: absolute; display: grid; grid-template-columns: repeat(3, 100px); gap: 10px; z-index: 10; }
+        .macro-cell { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 8px; border: 2px solid transparent; position: relative; }
+        .active-x { border-color: var(--game-white); box-shadow: 0 0 15px var(--game-white); }
+        .active-o { border-color: var(--game-line); box-shadow: 0 0 15px var(--game-line); }
+        .micro-cell { background: #111421; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 3px; font-weight: bold; }
+        .mystery-box { background: var(--mystery-gold) !important; color: black !important; box-shadow: 0 0 15px var(--mystery-gold); }
+
+        #end-screen { position: fixed; inset: 0; background: rgba(0,0,0,0.95); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 1000; }
+    </style>
+</head>
+<body id="mainBody">
+
+    <div id="mode-selection" class="menu-red-box">
+        <div style="color:var(--menu-red); font-weight:900; margin-bottom:25px; letter-spacing:2px;">SELECT MODE</div>
+        <button class="btn-mode" onclick="setMode('classic')">CLASSIC 1VS1</button>
+        <button class="btn-mode" onclick="setMode('mystery')">MYSTERY ONLINE</button>
+        <button class="btn-mode" onclick="setMode('nomad')">NOMAD ONLINE</button>
+    </div>
+
+    <div id="room-screen" class="neon-container">
+        <h1 style="color:white; text-shadow: 0 0 10px var(--neon-purple);">ONLINE BATTLE</h1>
+        <button class="btn-neon" onclick="createRoom()">CREATE ROOM</button>
+        <input type="number" id="room-input" placeholder="0000">
+        <button class="btn-neon" style="border-color: var(--neon-cyan);" onclick="joinRoom()">JOIN MATCH</button>
+    </div>
+
+    <div id="wait-screen" class="neon-container">
+        <h1 id="room-display" style="font-size: 4rem; color: var(--neon-pink);">....</h1>
+        <p>WAITING FOR FRIEND...</p>
+    </div>
+
+    <div id="game-screen">
+        <div class="live-commentary" id="commentary">READY?</div>
+        <div class="stage">
+            <div class="line v-line v1"></div><div class="line v-line v2"></div>
+            <div class="line h-line h1"></div><div class="line h-line h2"></div>
+            <div id="mainGrid" class="game-grid"></div>
+        </div>
+    </div>
+
+    <div id="end-screen">
+        <h1 id="winner-text" style="font-size: 3rem; color: var(--neon-pink);">X WINS!</h1>
+        <button class="btn-neon" style="width:200px" onclick="location.reload()">PLAY AGAIN</button>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyCtDlSEnVV26SryyLZmzBlWxu0uA4IPiUE",
+            authDomain: "omarfarid-1af0c.firebaseapp.com",
+            databaseURL: "https://omarfarid-1af0c-default-rtdb.firebaseio.com",
+            projectId: "omarfarid-1af0c",
+            storageBucket: "omarfarid-1af0c.firebasestorage.app",
+            messagingSenderId: "1026936277627",
+            appId: "1:1026936277627:web:30e2ed7b571cf96952b0de"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        let gameID, myRole, currentMode;
+        const msgPool = {
+            start: ["SHOW ME YOUR BEST!", "LET'S SEE WHAT YOU GOT!"],
+            normal: ["NICE MOVE.", "I SEE YOU...", "COOKING..."],
+            brilliant: ["!! GENIUS MOVE!", "UNSTOPPABLE!", "WHAT A PLAY!"],
+            blunder: ["?? WHAT WAS THAT?!", "R.I.P LOGIC!", "BLUNDER!"],
+            box: ["🎁 MYSTERY BOX!"]
+        };
+
+        function setMode(mode) {
+            currentMode = mode;
+            document.getElementById('mode-selection').style.display = 'none';
+            document.getElementById('room-screen').style.display = 'block';
+        }
+
+        function createRoom() {
+            gameID = Math.floor(1000 + Math.random() * 9000).toString();
+            myRole = 'X';
+            document.getElementById('room-screen').style.display = 'none';
+            document.getElementById('wait-screen').style.display = 'block';
+            document.getElementById('room-display').innerText = gameID;
+            db.ref('rooms/' + gameID).set({
+                status: 'waiting', turn: 'X', mode: currentMode,
+                board: Array.from({length: 9}, () => Array(9).fill('')),
+                winners: Array(9).fill(''), nextMacro: -1, moveCount: 0, lastType: 'start', finalWinner: ''
+            }).then(() => listen());
+        }
+
+        function joinRoom() {
+            gameID = document.getElementById('room-input').value;
+            db.ref('rooms/' + gameID).once('value', snap => {
+                if(snap.exists()) {
+                    myRole = 'O';
+                    db.ref('rooms/' + gameID).update({ status: 'playing' });
+                    listen();
+                } else alert("NOT FOUND!");
+            });
+        }
+
+        function listen() {
+            db.ref('rooms/' + gameID).on('value', snap => {
+                const data = snap.val();
+                if(!data) return;
+                if(data.status === 'playing') {
+                    document.getElementById('room-screen').style.display = 'none';
+                    document.getElementById('wait-screen').style.display = 'none';
+                    document.getElementById('game-screen').style.display = 'block';
+                    render(data);
+                }
+                if(data.finalWinner) {
+                    document.getElementById('end-screen').style.display = 'flex';
+                    document.getElementById('winner-text').innerText = data.finalWinner + " WINS!";
+                }
+            });
+        }
+
+        function render(data) {
+            const grid = document.getElementById('mainGrid');
+            const comm = document.getElementById('commentary');
+            grid.innerHTML = '';
+            
+            const pool = msgPool[data.lastType] || msgPool.normal;
+            comm.innerText = pool[Math.floor(Math.random()*pool.length)];
+            comm.style.color = data.turn === 'X' ? 'var(--game-white)' : 'var(--neon-purple)';
+            
+            if(data.lastType === 'blunder') {
+                document.getElementById('mainBody').classList.add('shake-effect');
+                setTimeout(() => document.getElementById('mainBody').classList.remove('shake-effect'), 200);
+            }
+
+            for(let i=0; i<9; i++) {
+                const macro = document.createElement('div');
+                // في مود Nomad الـ active دايماً متاح في كل المربعات الفاضية
+                const isNomad = data.mode === 'nomad';
+                const active = (isNomad || data.nextMacro === -1 || data.nextMacro === i) && data.winners[i] === '';
+                macro.className = `macro-cell ${active ? (data.turn === 'X' ? 'active-x' : 'active-o') : ''}`;
+                
+                if(data.winners[i]) {
+                    macro.innerHTML = `<div style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:70px; font-weight:bold; color:${data.winners[i]==='X'?'#fff':'var(--game-line)'}">${data.winners[i]}</div>`;
+                }
+
+                for(let j=0; j<9; j++) {
+                    const micro = document.createElement('div');
+                    const val = data.board[i][j];
+                    micro.className = `micro-cell ${val === 'BOX' ? 'mystery-box' : ''}`;
+                    micro.innerText = val === 'BOX' ? '?' : val;
+                    micro.style.color = val === 'X' ? 'white' : 'var(--game-line)';
+                    micro.onclick = () => { if(data.turn === myRole && active && (val === '' || val === 'BOX')) play(i,j,data); };
+                    macro.appendChild(micro);
+                }
+                grid.appendChild(macro);
+            }
+        }
+
+        function play(mac, mic, data) {
+            let type = 'normal';
+            data.board[mac][mic] = myRole;
+            let nextCount = data.moveCount + 1;
+
+            if (Math.random() > 0.8) type = 'brilliant';
+            if (Math.random() < 0.15) type = 'blunder';
+
+            if(data.mode === 'mystery' && nextCount % 5 === 0) {
+                spawnBox(data.board, data.winners);
+                type = 'box';
+            }
+
+            if(checkWin(data.board[mac])) data.winners[mac] = myRole;
+            let final = checkWin(data.winners) ? myRole : '';
+
+            db.ref('rooms/' + gameID).update({
+                board: data.board, turn: myRole === 'X' ? 'O' : 'X',
+                nextMacro: data.mode === 'nomad' ? -1 : (data.winners[mic] === '' ? mic : -1),
+                moveCount: nextCount, lastType: type, winners: data.winners, finalWinner: final
+            });
+        }
+
+        function checkWin(b) {
+            const lines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+            return lines.some(l => l.every(i => b[i] === myRole));
+        }
+
+        function spawnBox(b, w) {
+            let empties = [];
+            for(let i=0; i<9; i++) if(w[i]==='') for(let j=0; j<9; j++) if(b[i][j]==='') empties.push({i,j});
+            if(empties.length) { let r = empties[Math.floor(Math.random()*empties.length)]; b[r.i][r.j] = 'BOX'; }
+        }
+    </script>
+</body>
+</html>
